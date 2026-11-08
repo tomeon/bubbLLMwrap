@@ -98,8 +98,11 @@ environment, import the same profiles.
 - `filesystem.mounts.<label>` is the structured way to mount host paths: a
   submodule `{ enable; type; source; target; }` (type defaults to
   `ro-bind-try`, target to source), or a plain string/path as shorthand for
-  `{ source = <path>; }`. The launcher expands only a leading `~/`. Mounts are
-  applied after `args`, ordered by target.
+  `{ source = <path>; }`. `source` and `target` (like
+  `filesystem.stateDirs.<name>.target`) are shell syntax, the same as `args`:
+  the shell expands them on the host unless `quote = true`, and the launcher
+  then checks each expanded to one absolute path. Mounts are applied after
+  `args`, ordered by target as written.
 - `envPassthrough` names host variables kept across `--clearenv`;
   `basic-tooling` passes `TERM`/`COLORTERM` and sets `LANG=C.UTF-8`.
 - `hooks.{pre,post}` run on the host before/after `bwrap`; `hooks.{enter,exit}`

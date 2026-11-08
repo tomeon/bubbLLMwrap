@@ -456,15 +456,21 @@ disabled, or enabled, one at a time\.
 A plain string or path is shorthand for
 ` { source = <path>; } `: an optional, read-only bind of
 that host path at the same place inside the sandbox
-(` --ro-bind-try `)\. Paths may start with ` ~/ `, which is
-resolved against the home directory when the sandbox
-starts; nothing else is expanded, so paths may contain
-spaces or shell metacharacters\.
+(` --ro-bind-try `)\.
+
+` source ` and ` target ` are shell syntax, like
+` environments.<name>.args `: the shell expands
+them on the host when the sandbox starts (` ~ `, ` $VAR `,
+globs, and so on)\. Quote what must not be split, e\.g\.
+` ''"$HOME/My Files"'' `, or set
+` { value = ...; quote = true; } ` to pass a path
+literally\. Each must expand to exactly one absolute
+path; the launcher stops with an error otherwise\.
 
 Mounts are applied after
 ` environments.<name>.args `, in order of
-` target `, so a mount inside another’s target comes after
-it\.
+` target ` as written, so a mount inside another’s target
+comes after it\.
 
 The built-in profiles mount their ecosystems’ caches
 and configuration, including credential files their
@@ -553,15 +559,17 @@ false
 
 
 Host path to mount (for ` symlink `, the link’s contents)\. Required
-by the two-argument types; must be unset for the others\. An
-absolute path, or a path starting with ` ~/ `, which is resolved
-against the home directory when the sandbox starts\. Nothing else
-is expanded\.
+by the two-argument types; must be unset for the others\.
+
+Like ` environments.<name>.args `, this is shell syntax,
+expanded on the host when the sandbox starts (` ~ `, ` $VAR `,
+globs, and so on), unless ` quote = true `\. It must expand to one
+absolute path\.
 
 
 
 *Type:*
-null or (string or absolute path convertible to it)
+null or ((submodule) or (string or absolute path) convertible to it)
 
 
 
@@ -584,17 +592,61 @@ null
 
 
 
-## environments\.\<name>\.filesystem\.mounts\.\<name>\.target
+## environments\.\<name>\.filesystem\.mounts\.\<name>\.source\.quote
 
 
 
-Path inside the sandbox: an absolute path, or a path starting
-with ` ~/ `\. Defaults to ` source `\.
+Whether to shell-quote the value\. When ` false ` (the default), the
+value is inserted into the launcher script as shell syntax, so
+` ~ ` and ` $VAR ` expand on the host when the sandbox starts; quote
+anything that may contain spaces\. Set it to ` true ` to pass the
+value literally\.
 
 
 
 *Type:*
-string matching the pattern (/|~/)\.\* or absolute path convertible to it
+boolean
+
+
+
+*Default:*
+
+```nix
+false
+```
+
+*Declared by:*
+ - [nix/lib/modules/options\.nix](../nix/lib/modules/options.nix)
+
+
+
+## environments\.\<name>\.filesystem\.mounts\.\<name>\.source\.value
+
+
+
+The value of the argument\.
+
+
+
+*Type:*
+string
+
+*Declared by:*
+ - [nix/lib/modules/options\.nix](../nix/lib/modules/options.nix)
+
+
+
+## environments\.\<name>\.filesystem\.mounts\.\<name>\.target
+
+
+
+Path inside the sandbox\. Shell syntax, like ` source `; it must
+expand to one absolute path\. Defaults to ` source `\.
+
+
+
+*Type:*
+(submodule) or (string or absolute path) convertible to it
 
 
 
@@ -603,6 +655,50 @@ string matching the pattern (/|~/)\.\* or absolute path convertible to it
 ```nix
 source
 ```
+
+*Declared by:*
+ - [nix/lib/modules/options\.nix](../nix/lib/modules/options.nix)
+
+
+
+## environments\.\<name>\.filesystem\.mounts\.\<name>\.target\.quote
+
+
+
+Whether to shell-quote the value\. When ` false ` (the default), the
+value is inserted into the launcher script as shell syntax, so
+` ~ ` and ` $VAR ` expand on the host when the sandbox starts; quote
+anything that may contain spaces\. Set it to ` true ` to pass the
+value literally\.
+
+
+
+*Type:*
+boolean
+
+
+
+*Default:*
+
+```nix
+false
+```
+
+*Declared by:*
+ - [nix/lib/modules/options\.nix](../nix/lib/modules/options.nix)
+
+
+
+## environments\.\<name>\.filesystem\.mounts\.\<name>\.target\.value
+
+
+
+The value of the argument\.
+
+
+
+*Type:*
+string
 
 *Declared by:*
  - [nix/lib/modules/options\.nix](../nix/lib/modules/options.nix)
@@ -742,14 +838,15 @@ the attribute name
 
 
 
-Where to mount the directory inside the sandbox:
-an absolute path, or a path starting with ` ~/ `,
-which is resolved against the home directory\.
+Where to mount the directory inside the sandbox\.
+Shell syntax, expanded on the host when the
+sandbox starts (unless ` quote = true `); it must
+expand to one absolute path\.
 
 
 
 *Type:*
-string matching the pattern (/|~/)\.\*
+(submodule) or (string or absolute path) convertible to it
 
 
 
@@ -758,6 +855,50 @@ string matching the pattern (/|~/)\.\*
 ```nix
 "~/.claude"
 ```
+
+*Declared by:*
+ - [nix/lib/modules/options\.nix](../nix/lib/modules/options.nix)
+
+
+
+## environments\.\<name>\.filesystem\.stateDirs\.\<name>\.target\.quote
+
+
+
+Whether to shell-quote the value\. When ` false ` (the default), the
+value is inserted into the launcher script as shell syntax, so
+` ~ ` and ` $VAR ` expand on the host when the sandbox starts; quote
+anything that may contain spaces\. Set it to ` true ` to pass the
+value literally\.
+
+
+
+*Type:*
+boolean
+
+
+
+*Default:*
+
+```nix
+false
+```
+
+*Declared by:*
+ - [nix/lib/modules/options\.nix](../nix/lib/modules/options.nix)
+
+
+
+## environments\.\<name>\.filesystem\.stateDirs\.\<name>\.target\.value
+
+
+
+The value of the argument\.
+
+
+
+*Type:*
+string
 
 *Declared by:*
  - [nix/lib/modules/options\.nix](../nix/lib/modules/options.nix)

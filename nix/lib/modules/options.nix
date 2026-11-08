@@ -74,9 +74,14 @@ moduleWithSystem ({self', ...} @ perSystem: {
         tmpfs = 1;
       };
 
-      # Nix paths are converted with `toString`, which does not copy them into
-      # the store (that would publish e.g. a credential file).
-      pathString = types.coercedTo types.path toString types.str;
+      # Like `arg`, but also accepts a Nix path. Paths are converted with
+      # `toString`, which does not copy them into the store (that would publish
+      # e.g. a credential file).
+      shellValue =
+        types.coercedTo
+        (types.either types.str types.path)
+        (value: {value = toString value;})
+        (types.submodule argModule);
 
       mountModule = {
         name,
@@ -105,28 +110,30 @@ moduleWithSystem ({self', ...} @ perSystem: {
           };
 
           source = mkOption {
-            type = types.nullOr pathString;
+            type = types.nullOr shellValue;
             default = null;
             example = "~/.cache/go-build";
             description = ''
               Host path to mount (for `symlink`, the link's contents). Required
-              by the two-argument types; must be unset for the others. An
-              absolute path, or a path starting with `~/`, which is resolved
-              against the home directory when the sandbox starts. Nothing else
-              is expanded.
+              by the two-argument types; must be unset for the others.
+
+              Like {option}`environments.<name>.args`, this is shell syntax,
+              expanded on the host when the sandbox starts (`~`, `$VAR`,
+              globs, and so on), unless `quote = true`. It must expand to one
+              absolute path.
             '';
           };
 
           target = mkOption {
-            type = types.coercedTo types.path toString (types.strMatching "(/|~/).*");
+            type = shellValue;
             default =
               if config.source != null
-              then config.source
+              then {inherit (config.source) value quote;}
               else throw "filesystem.mounts.${name}: `${config.type}` needs a `target`";
             defaultText = lib.literalExpression "source";
             description = ''
-              Path inside the sandbox: an absolute path, or a path starting
-              with `~/`. Defaults to `source`.
+              Path inside the sandbox. Shell syntax, like `source`; it must
+              expand to one absolute path. Defaults to `source`.
             '';
           };
         };
@@ -134,12 +141,12 @@ moduleWithSystem ({self', ...} @ perSystem: {
     in {
       args = types.listOf arg;
       env = types.attrsOf var;
-      inherit mountArity;
+      inherit mountArity shellValue;
 
       # A plain string or path is shorthand for `{ source = <path>; }`.
       mounts = types.attrsOf (types.coercedTo
         (types.either types.str types.path)
-        (source: {source = toString source;})
+        (source: {inherit source;})
         (types.submodule mountModule));
     });
   in {
@@ -393,10 +400,19 @@ moduleWithSystem ({self', ...} @ perSystem: {
                         lib.optionals config.filesystem.denyVcsMetadata
                         config.filesystem.vcsMetadataDirs;
 
-                      stateDirs = lib.filter (dir: dir.enable) (lib.attrValues config.filesystem.stateDirs);
+                      # Values are rendered as shell words (escaped only when
+                      # `quote = true`); the launcher expands them.
+                      stateDirs = lib.pipe config.filesystem.stateDirs [
+                        lib.attrValues
+                        (lib.filter (dir: dir.enable))
+                        (map (dir: {
+                          inherit (dir) name;
+                          target = toString dir.target;
+                        }))
+                      ];
 
-                      # Enabled mounts, validated, in order of target so that a
-                      # mount inside another's target comes after it.
+                      # Enabled mounts in order of `target` as written, so that
+                      # a mount inside another's target comes after it.
                       mounts = lib.pipe config.filesystem.mounts [
                         (lib.filterAttrs (_: mount: mount.enable))
                         (lib.mapAttrsToList (label: mount: let
@@ -407,11 +423,11 @@ moduleWithSystem ({self', ...} @ perSystem: {
                           then throw "${where}: `${mount.type}` needs a `source`"
                           else if arity == 1 && mount.source != null
                           then throw "${where}: `${mount.type}` takes no `source`"
-                          else if mount.type != "symlink" && arity == 2 && builtins.match "(/|~/).*" mount.source == null
-                          then throw "${where}: `source` must be absolute or start with `~/`, not `${mount.source}`"
                           else {
-                            inherit (mount) type target;
-                            source = lib.optionalString (mount.source != null) mount.source;
+                            inherit label arity;
+                            inherit (mount) type;
+                            source = lib.optionalString (mount.source != null) (toString mount.source);
+                            target = toString mount.target;
                           }))
                         (lib.sort (a: b: a.target < b.target))
                       ];
@@ -728,15 +744,21 @@ moduleWithSystem ({self', ...} @ perSystem: {
                         A plain string or path is shorthand for
                         `{ source = <path>; }`: an optional, read-only bind of
                         that host path at the same place inside the sandbox
-                        (`--ro-bind-try`). Paths may start with `~/`, which is
-                        resolved against the home directory when the sandbox
-                        starts; nothing else is expanded, so paths may contain
-                        spaces or shell metacharacters.
+                        (`--ro-bind-try`).
+
+                        `source` and `target` are shell syntax, like
+                        {option}`environments.<name>.args`: the shell expands
+                        them on the host when the sandbox starts (`~`, `$VAR`,
+                        globs, and so on). Quote what must not be split, e.g.
+                        `'''"$HOME/My Files"'''`, or set
+                        `{ value = ...; quote = true; }` to pass a path
+                        literally. Each must expand to exactly one absolute
+                        path; the launcher stops with an error otherwise.
 
                         Mounts are applied after
                         {option}`environments.<name>.args`, in order of
-                        `target`, so a mount inside another's target comes after
-                        it.
+                        `target` as written, so a mount inside another's target
+                        comes after it.
 
                         The built-in profiles mount their ecosystems' caches
                         and configuration, including credential files their
@@ -786,12 +808,13 @@ moduleWithSystem ({self', ...} @ perSystem: {
                           };
 
                           target = mkOption {
-                            type = types.strMatching "(/|~/).*";
+                            type = extraTypes.shellValue;
                             example = "~/.claude";
                             description = ''
-                              Where to mount the directory inside the sandbox:
-                              an absolute path, or a path starting with `~/`,
-                              which is resolved against the home directory.
+                              Where to mount the directory inside the sandbox.
+                              Shell syntax, expanded on the host when the
+                              sandbox starts (unless `quote = true`); it must
+                              expand to one absolute path.
                             '';
                           };
                         };

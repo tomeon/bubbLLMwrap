@@ -153,12 +153,18 @@ Profiles mount their ecosystems' caches and configuration read-only through
 [`filesystem.mounts`](docs/OPTIONS.md), one labelled entry per path, using
 `--ro-bind-try` (a missing path is skipped). That includes credential files
 the tools need, such as `~/.npmrc`, `~/.cargo/credentials.toml`, or `~/.aws`.
-Switch any entry off, or add your own, by label:
+Switch any entry off, or add your own, by label. Paths are shell syntax, like
+`args`, expanded on the host when the sandbox starts; quote anything that may
+contain spaces, or use `{ value = ...; quote = true; }` for a literal path:
 
 ```nix
 environments.codex-devops = {
   filesystem.mounts.aws.enable = false;
   filesystem.mounts.notes = "~/notes";
+  filesystem.mounts.media = {
+    source = ''"''${XDG_DATA_HOME:-$HOME/.local/share}/My Media"'';
+    target = "/media";
+  };
 };
 ```
 

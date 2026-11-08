@@ -390,9 +390,11 @@ Fixed:
 `filesystem.mounts.<label>`, a set of submodules
 (`{ enable; type; source; target; }`, or a plain string/path as shorthand for
 a read-only optional bind), replaces hand-written `--ro-bind-try` triples in
-`args`. The launcher quotes mount paths and expands only a leading `~/`; each
-mount can be switched off individually; mounts are applied in target order.
-The profiles use it. `args` and `env` values stay shell syntax unless
+`args`. Mount paths (and state-directory targets) are shell syntax like
+`args`: the shell expands them on the host unless `quote = true`, and the
+launcher checks that each expanded to one absolute path. Each mount can be
+switched off individually; mounts are applied in target order (as written).
+The profiles use it. `args`, `env`, and these paths stay shell syntax unless
 `quote = true`, by design. Also fixed: `claude-code.nix` used
 `lib.escapeRegex` to shell-escape `--disallowedTools`, which split rules
 containing spaces; it now uses `lib.escapeShellArg`. `filesystem.mounts` can

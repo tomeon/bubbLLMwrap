@@ -366,64 +366,69 @@ __sandbox_project_symlink_in_path() {
 
 declare -fr __sandbox_project_symlink_in_path
 
-# Print a path from the module config with a leading `~/` (or a bare `~`)
-# resolved against the given home directory; anything else is printed as is.
-__sandbox_expand_home() {
-  local home="${1?}" path="${2?}"
+# Called by the generated vars script for each enabled `filesystem.mounts`
+# entry, with its label, bwrap type, and number of paths, followed by its paths
+# as the shell expanded them. Checks that they expanded to that many absolute
+# paths (a symlink's contents may be relative), then appends the bwrap
+# arguments to `__sandbox_mount_args`.
+__sandbox_mount() {
+  local label="${1?}" type="${2?}" arity="${3?}"
+  shift 3
 
-  # A literal `~` is what we're matching, so no tilde expansion.
-  # shellcheck disable=SC2088
-  case "$path" in
-  '~') printf '%s\n' "$home" ;;
-  '~/'*) printf '%s\n' "${home}/${path#'~/'}" ;;
-  *) printf '%s\n' "$path" ;;
-  esac
-}
+  if (($# != arity)); then
+    printf 1>&2 -- 'Error: filesystem.mounts.%s: expected %d path(s) after shell expansion, got %d:%s\n' \
+      "$label" "$arity" "$#" "$(printf ' %q' "$@")"
+    printf 1>&2 -- 'Quote values that may contain spaces, or set quote = true.\n'
+    return 1
+  fi
 
-declare -fr __sandbox_expand_home
-
-# Turn `filesystem.mounts` into bwrap arguments.
-#
-# Expects `__sandbox_mounts` (from the generated vars script) to hold
-# type/source/target triples, already validated and ordered by the module; the
-# source is empty for types that take only a target. Paths starting with `~/`
-# are resolved against the given home directory, and nothing else is expanded.
-#
-# Populates the global `__sandbox_mount_args` array.
-__sandbox_add_mount_args() {
-  local home="${1?}"
-
-  declare -ga __sandbox_mount_args
-  __sandbox_mount_args=()
-
-  [[ -v __sandbox_mounts ]] || return 0
-
-  local i type src dest
-  for ((i = 0; i + 2 < ${#__sandbox_mounts[@]}; i += 3)); do
-    type="${__sandbox_mounts[i]}"
-    src="${__sandbox_mounts[i + 1]}"
-    dest="$(__sandbox_expand_home "$home" "${__sandbox_mounts[i + 2]}")"
-
-    if [[ -n $src ]]; then
-      src="$(__sandbox_expand_home "$home" "$src")"
-      __sandbox_mount_args+=("--${type}" "$src" "$dest")
-    else
-      __sandbox_mount_args+=("--${type}" "$dest")
+  local path i=0
+  for path in "$@"; do
+    i=$((i + 1))
+    if [[ $type == symlink ]] && ((i == 1)); then
+      continue
+    fi
+    if [[ $path != /* ]]; then
+      printf 1>&2 -- 'Error: filesystem.mounts.%s: %q is not an absolute path\n' "$label" "$path"
+      return 1
     fi
   done
+
+  declare -ga __sandbox_mount_args
+  __sandbox_mount_args+=("--${type}" "$@")
 }
 
-declare -fr __sandbox_add_mount_args
+declare -fr __sandbox_mount
+
+# Called by the generated vars script for each enabled `filesystem.stateDirs`
+# entry, with its name followed by its target as the shell expanded it. Checks
+# that the target is one absolute path, then records the pair in
+# `__sandbox_state_dirs`.
+__sandbox_state_dir() {
+  local name="${1?}"
+  shift
+
+  if (($# != 1)) || [[ $1 != /* ]]; then
+    printf 1>&2 -- 'Error: filesystem.stateDirs.%s.target must expand to one absolute path, not:%s\n' \
+      "$name" "$(printf ' %q' "$@")"
+    return 1
+  fi
+
+  declare -ga __sandbox_state_dirs
+  __sandbox_state_dirs+=("$name" "$1")
+}
+
+declare -fr __sandbox_state_dir
 
 # Bind sandbox-owned persistent directories (an LLM CLI's config and login
 # state, say) from the host into the sandbox, instead of sharing the host's own
 # copies. Anything the sandbox writes there stays out of the host tool's config.
 #
-# Expects `__sandbox_state_dirs` (from the generated vars script) to hold
-# name/target pairs. Each name maps to `<state root>/<name>` on the host, where
-# the state root is `${XDG_STATE_HOME:-~/.local/state}/bubbllmwrap`; missing
-# directories are created with mode 0700. Each target is an absolute path, or a
-# path starting with `~/`, which is resolved against the given home directory.
+# Expects `__sandbox_state_dirs` (filled by `__sandbox_state_dir`) to hold
+# name/target pairs, targets already expanded. Each name maps to
+# `<state root>/<name>` on the host, where the state root is
+# `${XDG_STATE_HOME:-~/.local/state}/bubbllmwrap`; missing directories are
+# created with mode 0700.
 #
 # Populates the global `__sandbox_state_args` array with `--bind` arguments.
 __sandbox_add_state_dir_args() {
@@ -442,12 +447,6 @@ __sandbox_add_state_dir_args() {
   for ((i = 0; i + 1 < ${#__sandbox_state_dirs[@]}; i += 2)); do
     name="${__sandbox_state_dirs[i]}"
     target="${__sandbox_state_dirs[i + 1]}"
-
-    target="$(__sandbox_expand_home "$home" "$target")"
-    if [[ $target != /* ]]; then
-      printf 1>&2 -- 'Error: state directory target %q must be absolute or start with ~/\n' "$target"
-      return 1
-    fi
 
     src="${state_root}/${name}"
     if ! [[ -d $src ]]; then

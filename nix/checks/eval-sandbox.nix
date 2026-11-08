@@ -53,9 +53,23 @@
 
       packages = with pkgs; [curl];
 
+      # The host directory is created by testScript; its name contains a space.
       filesystem.mounts = {
-        # Shorthand string; the path contains a space. Created by testScript.
-        test-shorthand = "/tmp/bubbllmwrap mount test";
+        # Shorthand string, which is shell syntax: quoted to keep the space.
+        test-shorthand = ''"/tmp/bubbllmwrap mount test"'';
+        # Expanded by the shell on the host.
+        test-expanded = {
+          source = ''"''${TMPDIR:-/tmp}/bubbllmwrap mount test"'';
+          target = "/srv/expanded";
+        };
+        # `quote = true`: passed literally, so no quotes needed.
+        test-literal = {
+          source = {
+            value = "/tmp/bubbllmwrap mount test";
+            quote = true;
+          };
+          target = "/srv/literal";
+        };
         test-disabled = {
           source = "/etc/hostname";
           target = "/srv/should-not-exist";
@@ -151,6 +165,12 @@
               if touch '/tmp/bubbllmwrap mount test/new' 2>/dev/null; then
                 err "shorthand mount is writable; it should be read-only"
               fi
+
+              for dir in /srv/expanded /srv/literal; do
+                if [[ "$(cat "$dir/file" 2>/dev/null)" != mounted ]]; then
+                  err "mount at $dir is missing"
+                fi
+              done
 
               if [[ -e /srv/should-not-exist ]]; then
                 err "a disabled mount was set up"

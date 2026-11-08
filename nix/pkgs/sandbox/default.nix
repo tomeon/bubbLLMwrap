@@ -128,16 +128,22 @@
 
     declare -r __sandbox_bwrap_args
 
-    # Type/source/target triples for `filesystem.mounts`, in order; the source
-    # is empty for types that take only a target.
-    declare -ar __sandbox_mounts=(
-      ${lib.escapeShellArgs (lib.concatMap (mount: [mount.type mount.source mount.target]) mounts)}
-    )
+    # `filesystem.mounts` and `filesystem.stateDirs`. Their paths are shell
+    # syntax, expanded here like any other argument; the functions check the
+    # expanded result.
+    declare -a __sandbox_mount_args=()
+    ${lib.concatMapStrings (mount: ''
+        __sandbox_mount ${lib.escapeShellArgs [mount.label mount.type (toString mount.arity)]} ${mount.source} ${mount.target}
+      '')
+      mounts}
+    declare -r __sandbox_mount_args
 
-    # Name/target pairs for sandbox-owned persistent directories.
-    declare -ar __sandbox_state_dirs=(
-      ${lib.escapeShellArgs (lib.concatMap (dir: [dir.name dir.target]) stateDirs)}
-    )
+    declare -a __sandbox_state_dirs=()
+    ${lib.concatMapStrings (dir: ''
+        __sandbox_state_dir ${lib.escapeShellArg dir.name} ${dir.target}
+      '')
+      stateDirs}
+    declare -r __sandbox_state_dirs
   '';
 
   llmMaybeWrapped = (lib.optional applySeccomp (lib.getExe apply-seccomp)) ++ [llmCmd];

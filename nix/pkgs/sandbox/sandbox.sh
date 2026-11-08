@@ -64,13 +64,18 @@ if [[ -v SANDBOX_PRE_HOOK ]] && [[ -n $SANDBOX_PRE_HOOK ]]; then
   source "$SANDBOX_PRE_HOOK"
 fi
 
-if ! [[ -v __sandbox_bwrap_args ]]; then
+# `declare -p`, not `[[ -v ]]`: the latter is false for a declared but empty
+# (and possibly read-only) array.
+if ! declare -p __sandbox_bwrap_args &>/dev/null; then
   declare -ar __sandbox_bwrap_args=()
 fi
 
-# `filesystem.mounts`, then sandbox-owned persistent directories (e.g. LLM
-# config and login state).
-__sandbox_add_mount_args "$home" || exit
+# `filesystem.mounts` (expanded and checked while the vars script was sourced),
+# then sandbox-owned persistent directories (e.g. LLM config and login state).
+if ! declare -p __sandbox_mount_args &>/dev/null; then
+  declare -ar __sandbox_mount_args=()
+fi
+
 __sandbox_add_state_dir_args "$home" || exit
 
 # Read-only binds that lock version-control metadata roots under the project.
