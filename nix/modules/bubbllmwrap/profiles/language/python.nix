@@ -1,8 +1,4 @@
-{
-  lib,
-  pkgs,
-  ...
-}: {
+{pkgs, ...}: {
   _file = ./python.nix;
 
   profiles = {
@@ -11,18 +7,10 @@
         pip-cache = "~/.cache/pip";
         poetry-cache = "~/.cache/pypoetry";
         uv-cache = "~/.cache/uv";
-        # Off by default: `auth.toml` can hold repository credentials.
-        poetry-config = {
-          source = "~/.config/pypoetry";
-          enable = lib.mkDefault false;
-        };
+        poetry-config = "~/.config/pypoetry";
         uv-config = "~/.config/uv";
         pip-config = "~/.pip";
-        # Off by default: PyPI upload tokens.
-        pypirc = {
-          source = "~/.pypirc";
-          enable = lib.mkDefault false;
-        };
+        pypirc = "~/.pypirc";
       };
 
       packages = with pkgs; [

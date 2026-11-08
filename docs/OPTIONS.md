@@ -122,10 +122,11 @@ list of ((submodule) or string convertible to it)
 
 
 
-Whether to shell-quote the value\. When ` false ` (the default for
-` args `), the value is inserted into the launcher script as shell
-syntax: ` ~ ` and ` $VAR ` expand on the host when the sandbox starts,
-and unquoted spaces split it into several arguments\.
+Whether to shell-quote the value\. When ` false ` (the default), the
+value is inserted into the launcher script as shell syntax, so
+` ~ ` and ` $VAR ` expand on the host when the sandbox starts; quote
+anything that may contain spaces\. Set it to ` true ` to pass the
+value literally\.
 
 
 
@@ -189,10 +190,9 @@ pkgs.bubblewrap
 
 
 
-Environment variables to set inside the sandbox\. Plain
-strings are passed literally\. For shell syntax such as ` ~ ` or
-` $VAR `, expanded on the host when the sandbox starts, use
-` { value = ...; quote = false; } `\.
+Environment variables to set inside the sandbox\. Values are
+shell syntax, expanded on the host when the sandbox starts,
+unless ` quote = true `\.
 
 
 
@@ -213,13 +213,12 @@ attribute set of ((submodule) or string convertible to it)
 
 ```nix
 {
-  GREETING = "wear sunscreen";
-  PROJECT_CACHE = {
-    value = "\"$HOME/.cache/project\"";
-    quote = false;
+  BAZ = {
+    quote = true;
+    value = "wear sunscreen";
   };
+  FOO = "\"$BAR\"";
 }
-
 ```
 
 *Declared by:*
@@ -231,11 +230,11 @@ attribute set of ((submodule) or string convertible to it)
 
 
 
-Whether to shell-quote the value\. When ` true ` (the default for
-` env `), the value is passed literally\. Set it to ` false ` to insert
-the value as shell syntax instead, e\.g\. to expand ` ~ ` or ` $VAR ` on
-the host when the sandbox starts; then quote any expansion that may
-contain spaces\.
+Whether to shell-quote the value\. When ` false ` (the default), the
+value is inserted into the launcher script as shell syntax, so
+` ~ ` and ` $VAR ` expand on the host when the sandbox starts; quote
+anything that may contain spaces\. Set it to ` true ` to pass the
+value literally\.
 
 
 
@@ -247,7 +246,7 @@ boolean
 *Default:*
 
 ```nix
-true
+false
 ```
 
 *Declared by:*
@@ -467,13 +466,11 @@ Mounts are applied after
 ` target `, so a mount inside another’s target comes after
 it\.
 
-The built-in profiles leave mounts of files that
-commonly hold credentials (such as ` ~/.npmrc ` or
-` ~/.aws `) disabled\. Read-only stops the sandbox from
-changing them, not from reading them, and anything it
-reads can leave through an allowlisted host, the model
-provider included\. Enable only what you need, and
-prefer narrowly scoped, short-lived credentials\.
+The built-in profiles mount their ecosystems’ caches
+and configuration, including credential files their
+tools need (such as ` ~/.npmrc ` or ` ~/.aws `)\. Read-only
+stops the sandbox from changing a mounted file, not
+from reading it\.
 
 
 
@@ -499,9 +496,6 @@ attribute set of ((submodule) or (string or absolute path) convertible to it)
 
   # Switch off a mount that a profile sets up.
   go-build-cache.enable = false;
-
-  # Switch on one that a profile leaves off.
-  aws.enable = true;
 
   data = {
     type = "bind";
@@ -1011,10 +1005,11 @@ list of ((submodule) or string convertible to it)
 
 
 
-Whether to shell-quote the value\. When ` false ` (the default for
-` args `), the value is inserted into the launcher script as shell
-syntax: ` ~ ` and ` $VAR ` expand on the host when the sandbox starts,
-and unquoted spaces split it into several arguments\.
+Whether to shell-quote the value\. When ` false ` (the default), the
+value is inserted into the launcher script as shell syntax, so
+` ~ ` and ` $VAR ` expand on the host when the sandbox starts; quote
+anything that may contain spaces\. Set it to ` true ` to pass the
+value literally\.
 
 
 

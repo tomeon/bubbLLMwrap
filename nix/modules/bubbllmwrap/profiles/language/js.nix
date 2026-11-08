@@ -1,8 +1,4 @@
-{
-  lib,
-  pkgs,
-  ...
-}: {
+{pkgs, ...}: {
   _file = ./js.nix;
 
   profiles = {
@@ -13,32 +9,12 @@
         yarn-cache = "~/.cache/yarn";
         pnpm-store = "~/.local/share/pnpm";
         bun = "~/.bun";
-        # Off by default: registry auth tokens.
-        npmrc = {
-          source = "~/.npmrc";
-          enable = lib.mkDefault false;
-        };
-        # Off by default: registry auth tokens.
-        yarnrc = {
-          source = "~/.yarnrc";
-          enable = lib.mkDefault false;
-        };
-        # Off by default: registry auth tokens (`npmAuthToken`).
-        yarnrc-yml = {
-          source = "~/.yarnrc.yml";
-          enable = lib.mkDefault false;
-        };
-        # Off by default: its `rc` can hold registry auth tokens.
-        pnpm-config = {
-          source = "~/.config/pnpm";
-          enable = lib.mkDefault false;
-        };
+        npmrc = "~/.npmrc";
+        yarnrc = "~/.yarnrc";
+        yarnrc-yml = "~/.yarnrc.yml";
+        pnpm-config = "~/.config/pnpm";
         yarn-config = "~/.config/yarn";
-        # Off by default: its `npmrc` can hold registry auth tokens.
-        npm-config = {
-          source = "~/.config/npm";
-          enable = lib.mkDefault false;
-        };
+        npm-config = "~/.config/npm";
       };
 
       packages = with pkgs; [

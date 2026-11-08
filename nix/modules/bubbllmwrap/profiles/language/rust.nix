@@ -1,8 +1,4 @@
-{
-  lib,
-  pkgs,
-  ...
-}: {
+{pkgs, ...}: {
   _file = ./rust.nix;
 
   profiles = {
@@ -12,16 +8,8 @@
         cargo-git = "~/.cargo/git";
         cargo-config = "~/.cargo/config";
         cargo-config-toml = "~/.cargo/config.toml";
-        # Off by default: crates.io tokens (older file name).
-        cargo-credentials = {
-          source = "~/.cargo/credentials";
-          enable = lib.mkDefault false;
-        };
-        # Off by default: crates.io tokens.
-        cargo-credentials-toml = {
-          source = "~/.cargo/credentials.toml";
-          enable = lib.mkDefault false;
-        };
+        cargo-credentials = "~/.cargo/credentials";
+        cargo-credentials-toml = "~/.cargo/credentials.toml";
       };
 
       packages = with pkgs; [

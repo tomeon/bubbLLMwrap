@@ -1,8 +1,4 @@
-{
-  lib,
-  pkgs,
-  ...
-}: {
+{pkgs, ...}: {
   _file = ./nix.nix;
 
   profiles = {
@@ -14,11 +10,7 @@
       # sockets are blocked anyway.) Bind it yourself if you accept that.
       filesystem.mounts = {
         etc-nix = "/etc/nix";
-        # Off by default: `nix.conf` often holds `access-tokens`.
-        nix-config = {
-          source = "~/.config/nix";
-          enable = lib.mkDefault false;
-        };
+        nix-config = "~/.config/nix";
       };
 
       packages = with pkgs; [

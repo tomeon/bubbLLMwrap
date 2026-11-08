@@ -149,66 +149,62 @@ tree, unzip, util-linux, vim, which, yq, zip — and read-only mounts of
 
 ### Mounted host paths
 
-Profiles mount host paths read-only through
+Profiles mount their ecosystems' caches and configuration read-only through
 [`filesystem.mounts`](docs/OPTIONS.md), one labelled entry per path, using
-`--ro-bind-try` (a missing path is skipped). Paths that commonly hold
-credentials are **off** by default: read-only stops the sandbox from changing
-them, not from reading them, and what it reads can leave through any
-allowlisted host, the model provider included. Switch any entry on or off by
-its label:
+`--ro-bind-try` (a missing path is skipped). That includes credential files
+the tools need, such as `~/.npmrc`, `~/.cargo/credentials.toml`, or `~/.aws`.
+Switch any entry off, or add your own, by label:
 
 ```nix
 environments.codex-devops = {
-  filesystem.mounts.aws.enable = true; # off by default
-  filesystem.mounts.helm-cache.enable = false; # on by default
+  filesystem.mounts.aws.enable = false;
+  filesystem.mounts.notes = "~/notes";
 };
 ```
 
-Prefer narrowly scoped, short-lived credentials for anything you switch on.
-
-| Profile         | Label                    | Host path                   | Default |
-| --------------- | ------------------------ | --------------------------- | ------- |
-| `basic-tooling` | `git-config`             | `~/.config/git`             | on      |
-| `basic-tooling` | `jj-config`              | `~/.config/jj`              | on      |
-| `basic-tooling` | `gitconfig`              | `~/.gitconfig`              | on      |
-| `nix`           | `etc-nix`                | `/etc/nix`                  | on      |
-| `nix`           | `nix-config`             | `~/.config/nix`             | **off** |
-| `go`            | `go-build-cache`         | `~/.cache/go-build`         | on      |
-| `go`            | `go-config`              | `~/.config/go`              | on      |
-| `go`            | `go-mod-cache`           | `~/go/pkg/mod`              | on      |
-| `python`        | `pip-cache`              | `~/.cache/pip`              | on      |
-| `python`        | `poetry-cache`           | `~/.cache/pypoetry`         | on      |
-| `python`        | `uv-cache`               | `~/.cache/uv`               | on      |
-| `python`        | `uv-config`              | `~/.config/uv`              | on      |
-| `python`        | `pip-config`             | `~/.pip`                    | on      |
-| `python`        | `poetry-config`          | `~/.config/pypoetry`        | **off** |
-| `python`        | `pypirc`                 | `~/.pypirc`                 | **off** |
-| `rust`          | `cargo-config`           | `~/.cargo/config`           | on      |
-| `rust`          | `cargo-config-toml`      | `~/.cargo/config.toml`      | on      |
-| `rust`          | `cargo-git`              | `~/.cargo/git`              | on      |
-| `rust`          | `cargo-registry`         | `~/.cargo/registry`         | on      |
-| `rust`          | `cargo-credentials`      | `~/.cargo/credentials`      | **off** |
-| `rust`          | `cargo-credentials-toml` | `~/.cargo/credentials.toml` | **off** |
-| `cpp`           | `ccache`                 | `~/.cache/ccache`           | on      |
-| `cpp`           | `ccache-legacy`          | `~/.ccache`                 | on      |
-| `js`            | `bun`                    | `~/.bun`                    | on      |
-| `js`            | `yarn-cache`             | `~/.cache/yarn`             | on      |
-| `js`            | `yarn-config`            | `~/.config/yarn`            | on      |
-| `js`            | `pnpm-store`             | `~/.local/share/pnpm`       | on      |
-| `js`            | `npm-cache`              | `~/.npm`                    | on      |
-| `js`            | `yarn`                   | `~/.yarn`                   | on      |
-| `js`            | `npm-config`             | `~/.config/npm`             | **off** |
-| `js`            | `pnpm-config`            | `~/.config/pnpm`            | **off** |
-| `js`            | `npmrc`                  | `~/.npmrc`                  | **off** |
-| `js`            | `yarnrc`                 | `~/.yarnrc`                 | **off** |
-| `js`            | `yarnrc-yml`             | `~/.yarnrc.yml`             | **off** |
-| `devops`        | `helm-cache`             | `~/.cache/helm`             | on      |
-| `devops`        | `aws`                    | `~/.aws`                    | **off** |
-| `devops`        | `containers-config`      | `~/.config/containers`      | **off** |
-| `devops`        | `helm-config`            | `~/.config/helm`            | **off** |
-| `devops`        | `docker`                 | `~/.docker`                 | **off** |
-| `devops`        | `kube`                   | `~/.kube`                   | **off** |
-| `devops`        | `terraform`              | `~/.terraform.d`            | **off** |
+| Profile         | Label                    | Host path                   |
+| --------------- | ------------------------ | --------------------------- |
+| `basic-tooling` | `git-config`             | `~/.config/git`             |
+| `basic-tooling` | `jj-config`              | `~/.config/jj`              |
+| `basic-tooling` | `gitconfig`              | `~/.gitconfig`              |
+| `nix`           | `etc-nix`                | `/etc/nix`                  |
+| `nix`           | `nix-config`             | `~/.config/nix`             |
+| `go`            | `go-build-cache`         | `~/.cache/go-build`         |
+| `go`            | `go-config`              | `~/.config/go`              |
+| `go`            | `go-mod-cache`           | `~/go/pkg/mod`              |
+| `python`        | `pip-cache`              | `~/.cache/pip`              |
+| `python`        | `poetry-cache`           | `~/.cache/pypoetry`         |
+| `python`        | `uv-cache`               | `~/.cache/uv`               |
+| `python`        | `poetry-config`          | `~/.config/pypoetry`        |
+| `python`        | `uv-config`              | `~/.config/uv`              |
+| `python`        | `pip-config`             | `~/.pip`                    |
+| `python`        | `pypirc`                 | `~/.pypirc`                 |
+| `rust`          | `cargo-config`           | `~/.cargo/config`           |
+| `rust`          | `cargo-config-toml`      | `~/.cargo/config.toml`      |
+| `rust`          | `cargo-credentials`      | `~/.cargo/credentials`      |
+| `rust`          | `cargo-credentials-toml` | `~/.cargo/credentials.toml` |
+| `rust`          | `cargo-git`              | `~/.cargo/git`              |
+| `rust`          | `cargo-registry`         | `~/.cargo/registry`         |
+| `cpp`           | `ccache`                 | `~/.cache/ccache`           |
+| `cpp`           | `ccache-legacy`          | `~/.ccache`                 |
+| `js`            | `bun`                    | `~/.bun`                    |
+| `js`            | `yarn-cache`             | `~/.cache/yarn`             |
+| `js`            | `npm-config`             | `~/.config/npm`             |
+| `js`            | `pnpm-config`            | `~/.config/pnpm`            |
+| `js`            | `yarn-config`            | `~/.config/yarn`            |
+| `js`            | `pnpm-store`             | `~/.local/share/pnpm`       |
+| `js`            | `npm-cache`              | `~/.npm`                    |
+| `js`            | `npmrc`                  | `~/.npmrc`                  |
+| `js`            | `yarn`                   | `~/.yarn`                   |
+| `js`            | `yarnrc`                 | `~/.yarnrc`                 |
+| `js`            | `yarnrc-yml`             | `~/.yarnrc.yml`             |
+| `devops`        | `aws`                    | `~/.aws`                    |
+| `devops`        | `helm-cache`             | `~/.cache/helm`             |
+| `devops`        | `containers-config`      | `~/.config/containers`      |
+| `devops`        | `helm-config`            | `~/.config/helm`            |
+| `devops`        | `docker`                 | `~/.docker`                 |
+| `devops`        | `kube`                   | `~/.kube`                   |
+| `devops`        | `terraform`              | `~/.terraform.d`            |
 
 ## Using it in your own flake
 
@@ -324,7 +320,7 @@ for contributors.
 Environment options (see the [reference](docs/OPTIONS.md)) include:
 
 - `packages` — extra packages on `PATH`
-- `env` — environment variables; plain strings are literal, `{ value; quote = false; }` is shell syntax (e.g. `~`, `$VAR`)
+- `env` — environment variables; values are shell syntax (e.g. `~`, `$VAR`), or `{ value; quote = true; }` to pass one literally
 - `envPassthrough` — host environment variables to keep (the sandbox otherwise starts with an empty environment)
 - `args` — extra raw `bwrap` arguments, as shell words
 - `filesystem.mounts` — labelled mounts of host paths (and other `bwrap` filesystem operations), each switchable on or off; a plain string is a read-only, optional bind
@@ -402,10 +398,10 @@ content can steer it.
 - **Telemetry** — disabled for the bundled CLIs.
 
 Not covered: code you later run yourself (build scripts, tests, `flake.nix`) is
-whatever the LLM wrote. Credential files are mounted only if you switch them on
-(see [Mounted host paths](#mounted-host-paths)); the CLI can then read them,
-and use them against any allowlisted host. See [`TODO.md`](TODO.md) for
-planned work, including ways to keep credentials on the host.
+whatever the LLM wrote. Credential files that profiles mount (see
+[Mounted host paths](#mounted-host-paths)) are readable by the CLI, which can
+use them against any allowlisted host; switch off any you don't need. See
+[`TODO.md`](TODO.md) for planned work.
 
 ## Contributing
 

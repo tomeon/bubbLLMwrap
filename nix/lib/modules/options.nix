@@ -8,13 +8,7 @@ moduleWithSystem ({self', ...} @ perSystem: {
     inherit (lib) mkOption types;
 
     extraTypes = lib.fix (final: let
-      # `quote` defaults differ: `args` (raw bwrap arguments) are shell words by
-      # default, while `env` values are literal by default. Structured mounts
-      # (`filesystem.mounts`) need neither: the launcher expands only `~/`.
       argModule = {
-        quoteByDefault,
-        quoteDescription,
-      }: {
         options = {
           value = mkOption {
             type = types.str;
@@ -25,8 +19,14 @@ moduleWithSystem ({self', ...} @ perSystem: {
 
           quote = mkOption {
             type = types.bool;
-            default = quoteByDefault;
-            description = quoteDescription;
+            default = false;
+            description = ''
+              Whether to shell-quote the value. When `false` (the default), the
+              value is inserted into the launcher script as shell syntax, so
+              `~` and `$VAR` expand on the host when the sandbox starts; quote
+              anything that may contain spaces. Set it to `true` to pass the
+              value literally.
+            '';
           };
 
           __toString = mkOption {
@@ -43,27 +43,10 @@ moduleWithSystem ({self', ...} @ perSystem: {
 
       coerceToArg = types.coercedTo types.str (value: {inherit value;});
 
-      arg = coerceToArg (types.submodule (argModule {
-        quoteByDefault = false;
-        quoteDescription = ''
-          Whether to shell-quote the value. When `false` (the default for
-          `args`), the value is inserted into the launcher script as shell
-          syntax: `~` and `$VAR` expand on the host when the sandbox starts,
-          and unquoted spaces split it into several arguments.
-        '';
-      }));
+      arg = coerceToArg (types.submodule argModule);
 
       var = coerceToArg (types.submodule [
-        (argModule {
-          quoteByDefault = true;
-          quoteDescription = ''
-            Whether to shell-quote the value. When `true` (the default for
-            `env`), the value is passed literally. Set it to `false` to insert
-            the value as shell syntax instead, e.g. to expand `~` or `$VAR` on
-            the host when the sandbox starts; then quote any expansion that may
-            contain spaces.
-          '';
-        })
+        argModule
         ({name, ...}: {
           options = {
             name = mkOption {
@@ -286,20 +269,17 @@ moduleWithSystem ({self', ...} @ perSystem: {
               env = mkOption {
                 type = extraTypes.env;
                 default = {};
-                example = lib.literalExpression ''
-                  {
-                    GREETING = "wear sunscreen";
-                    PROJECT_CACHE = {
-                      value = "\"$HOME/.cache/project\"";
-                      quote = false;
-                    };
-                  }
-                '';
+                example = {
+                  BAZ = {
+                    quote = true;
+                    value = "wear sunscreen";
+                  };
+                  FOO = ''"$BAR"'';
+                };
                 description = ''
-                  Environment variables to set inside the sandbox. Plain
-                  strings are passed literally. For shell syntax such as `~` or
-                  `$VAR`, expanded on the host when the sandbox starts, use
-                  `{ value = ...; quote = false; }`.
+                  Environment variables to set inside the sandbox. Values are
+                  shell syntax, expanded on the host when the sandbox starts,
+                  unless `quote = true`.
                 '';
               };
 
@@ -726,9 +706,6 @@ moduleWithSystem ({self', ...} @ perSystem: {
                           # Switch off a mount that a profile sets up.
                           go-build-cache.enable = false;
 
-                          # Switch on one that a profile leaves off.
-                          aws.enable = true;
-
                           data = {
                             type = "bind";
                             source = "/srv/data";
@@ -761,13 +738,11 @@ moduleWithSystem ({self', ...} @ perSystem: {
                         `target`, so a mount inside another's target comes after
                         it.
 
-                        The built-in profiles leave mounts of files that
-                        commonly hold credentials (such as `~/.npmrc` or
-                        `~/.aws`) disabled. Read-only stops the sandbox from
-                        changing them, not from reading them, and anything it
-                        reads can leave through an allowlisted host, the model
-                        provider included. Enable only what you need, and
-                        prefer narrowly scoped, short-lived credentials.
+                        The built-in profiles mount their ecosystems' caches
+                        and configuration, including credential files their
+                        tools need (such as `~/.npmrc` or `~/.aws`). Read-only
+                        stops the sandbox from changing a mounted file, not
+                        from reading it.
                       '';
                     };
 

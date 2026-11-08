@@ -69,15 +69,18 @@
 
       env = {
         TEST_VAR_SIMPLE = "simple-value";
-        TEST_VAR_WITH_SPACE = "value with spaces";
-        TEST_VAR_NUMERIC = "42";
-        # Plain strings are literal: none of this may be expanded.
-        TEST_VAR_LITERAL = ''$HOME ~ * "quoted" $(false)'';
-        # Opt-in shell syntax, expanded on the host.
-        TEST_VAR_EXPANDED = {
-          value = ''"$HOME/expanded"'';
-          quote = false;
+        TEST_VAR_WITH_SPACE = {
+          value = "value with spaces";
+          quote = true;
         };
+        TEST_VAR_NUMERIC = "42";
+        # `quote = true`: none of this may be expanded.
+        TEST_VAR_LITERAL = {
+          value = ''$HOME ~ * "quoted" $(false)'';
+          quote = true;
+        };
+        # Plain values are shell syntax, expanded on the host.
+        TEST_VAR_EXPANDED = ''"$HOME/expanded"'';
       };
 
       llm = {

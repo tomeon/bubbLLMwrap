@@ -93,9 +93,8 @@ environment, import the same profiles.
 - `args` and `env` values accept either a plain string or a
   `{ value; quote; }` submodule. `quote = true` passes the value literally;
   `quote = false` inserts it into the launcher as shell syntax (e.g. `~` or
-  `$VAR`, expanded on the host). The defaults differ: `env` values are literal
-  (`quote = true`), while `args` (raw `bwrap` arguments) are shell syntax
-  (`quote = false`).
+  `$VAR`, expanded on the host). `quote` defaults to `false` for both: values
+  are shell syntax unless quoted explicitly.
 - `filesystem.mounts.<label>` is the structured way to mount host paths: a
   submodule `{ enable; type; source; target; }` (type defaults to
   `ro-bind-try`, target to source), or a plain string/path as shorthand for
@@ -169,9 +168,9 @@ Do not hand-edit `docs/OPTIONS.md` (it is also excluded from prettier).
   and are auto-discovered by `canned.nix` — add the name to the `language`/`llm`
   lists in `canned.nix` if it should participate in the canned cross-product.
 - Profiles mount host paths with `filesystem.mounts.<label> = "<path>";`
-  (read-only, and a missing path is not an error). Mounts of files that
-  commonly hold credentials use `enable = lib.mkDefault false`, so users can
-  switch each one on with a plain `enable = true`. The README's "Mounted host
+  (read-only, and a missing path is not an error), including the credential
+  files their ecosystems' tools need. Users switch any one off with
+  `filesystem.mounts.<label>.enable = false`. The README's "Mounted host
   paths" table lists them all.
 - See `docs/HACKING.md` for contributor workflows and `TODO.md` for the threat
   model and planned hardening work.

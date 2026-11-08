@@ -152,20 +152,18 @@ easy to do by accident, because the project defaults to `$PWD`. After
 resolving symlinks, refuse `/`, `$HOME`, and any ancestor of `$HOME` unless the
 user passes an explicit override flag.
 
-### [~] 5. Credentials in the sandbox — **medium**
+### [~] 5. Credentials in the sandbox — **low**
 
 Done: profiles mount host paths through `filesystem.mounts`, one labelled
-entry per path, and the entries for files that commonly hold credentials are
-off by default (`enable = lib.mkDefault false`): `~/.npmrc`, `~/.yarnrc`,
-`~/.yarnrc.yml`, `~/.config/{npm,pnpm}`, `~/.config/nix` (`access-tokens`),
-`~/.config/pypoetry` (`auth.toml`), `~/.pypirc`,
-`~/.cargo/credentials{,.toml}`, `~/.aws`, `~/.kube`, `~/.docker`,
-`~/.terraform.d`, and `~/.config/{containers,helm}`. Users switch each one on
-by label; the README lists them. GitHub Advanced Security had flagged these
-binds on the PR.
+entry per path, so users can switch off any mount, credential files included
+(`filesystem.mounts.aws.enable = false`); the README lists them all.
+Credential files such as `~/.npmrc`, `~/.pypirc`, `~/.cargo/credentials`, and
+`~/.aws` stay mounted by default, by design: the ecosystems' tools need them.
+(GitHub Advanced Security flagged these binds on the PR; that is the
+response.)
 
-Remaining: ways to give tools what they need without the secret entering the
-sandbox at all.
+Possible improvement: ways to give tools what they need without the secret
+entering the sandbox at all.
 
 **Options considered.** Read-only binds stop tampering, not reading, and
 reading is the risk: whatever the CLI reads can leave through any allowlisted
@@ -194,31 +192,8 @@ to keep the secret on the host and give the sandbox narrower access instead:
   entirely, but doesn't cover request signing (AWS SigV4) or client
   certificates.
 
-Until then: per-mount opt-in, read-only binds (done), and the README
-recommends narrowly scoped, short-lived tokens for anything switched on.
-
-### [~] 8. `args` quoting is unsafe by default — **low**
-
-Done:
-
-- `filesystem.mounts.<label>`, a set of submodules
-  (`{ enable; type; source; target; }`, or a plain string/path as shorthand
-  for a read-only optional bind), replaces hand-written `--ro-bind-try`
-  triples. The launcher quotes everything and expands only a leading `~/`;
-  each mount can be switched off individually; mounts are applied in target
-  order. The profiles use it.
-- `env` values are now literal by default (`quote = true`); shell syntax is
-  the opt-in (`{ value; quote = false; }`).
-- `claude-code.nix` used `lib.escapeRegex` to shell-escape
-  `--disallowedTools`, which split rules containing spaces; it now uses
-  `lib.escapeShellArg`.
-
-Remaining: plain-string `args` (raw `bwrap` arguments) still default to
-`quote = false` and are spliced unquoted into a bash array literal
-(`sandbox/default.nix:101`), so an argument containing a space becomes two.
-With mounts no longer going through `args`, flipping its default to literal
-is now cheap; consider it. `filesystem.mounts` could also grow more `bwrap`
-operations (`chmod`, `overlay`, `--perms`/`--size` modifiers) when needed.
+Until then, credential files are mounted read-only, and each can be switched
+off.
 
 ### [~] 9. Proxy: remaining issues — **low**
 
@@ -272,7 +247,8 @@ Done: the VM test (`nix/checks/eval-sandbox.nix`) now also checks that
 - each state directory is writable;
 - `TIOCSTI` is refused (probed under `script`, so the probe has a controlling
   terminal);
-- plain `env` strings arrive literally and `quote = false` ones are expanded;
+- `env` values with `quote = true` arrive literally, and plain ones are
+  expanded;
 - `TERM` is passed through;
 - the CLI's exit status survives the exit hook, which still runs;
 - a symlinked `.git` is refused;
@@ -409,6 +385,20 @@ Fixed:
 - the srt link revision;
 - a warning on `hooks.post`.
 
+### [x] 8. Structured mounts
+
+`filesystem.mounts.<label>`, a set of submodules
+(`{ enable; type; source; target; }`, or a plain string/path as shorthand for
+a read-only optional bind), replaces hand-written `--ro-bind-try` triples in
+`args`. The launcher quotes mount paths and expands only a leading `~/`; each
+mount can be switched off individually; mounts are applied in target order.
+The profiles use it. `args` and `env` values stay shell syntax unless
+`quote = true`, by design. Also fixed: `claude-code.nix` used
+`lib.escapeRegex` to shell-escape `--disallowedTools`, which split rules
+containing spaces; it now uses `lib.escapeShellArg`. `filesystem.mounts` can
+grow more `bwrap` operations (`chmod`, `overlay`, `--perms`/`--size`
+modifiers) when needed.
+
 ### [x] Fixes from the CodeRabbit review of `70e3e18`
 
 - 6\. The `nix` profile bound `/nix/var/nix`, which holds the Nix daemon
@@ -451,7 +441,8 @@ Fixed:
   failed, and the failure wasn't propagated. It now uses `mktemp -d` directly
   in `TMPDIR` (private and atomic), and errors propagate. This also removes
   the old concern about another user pre-creating that directory.
-- `env` values are literal by default (item 8).
+- `env` values were briefly made literal by default; that was reverted on
+  request. Values are shell syntax unless `quote = true`, by design.
 - `envPassthrough` keeps named host variables across `--clearenv`;
   `basic-tooling` passes `TERM` and `COLORTERM` and sets `LANG=C.UTF-8`
   (glibc's built-in UTF-8 locale, so no locale data is needed). This was
@@ -552,8 +543,6 @@ complexity for little benefit.
 1. **The "Before merging" list** (first CI run; item 17).
 2. **Item 1A** (session change report).
 3. **Item 4** (refuse `$HOME` and `/` as the project directory).
-4. **Item 5** (credential proxies, so secrets can stay on the host).
-5. **Item 8** (literal-by-default `args`).
-6. **Item 1B** (overlay mode).
-7. **Item 11** (tests), added alongside each of the above.
-8. Everything else.
+4. **Item 1B** (overlay mode).
+5. **Item 11** (tests), added alongside each of the above.
+6. Everything else, including item 5 (credential proxies).
