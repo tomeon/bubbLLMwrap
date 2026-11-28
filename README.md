@@ -329,6 +329,7 @@ Environment options (see the [reference](docs/OPTIONS.md)) include:
 - `env` — environment variables; values are shell syntax (e.g. `~`, `$VAR`), or `{ value; quote = true; }` to pass one literally
 - `envPassthrough` — host environment variables to keep (the sandbox otherwise starts with an empty environment)
 - `args` — extra raw `bwrap` arguments, as shell words
+- `bwrap` — `bwrap` options by label, each switchable on or off and placed relative to other entries or the launcher's own stages (see below)
 - `filesystem.mounts` — labelled mounts of host paths (and other `bwrap` filesystem operations), each switchable on or off; a plain string is a read-only, optional bind
 - `hooks.{pre,enter,exit,post}` — shell run before / inside / after the sandbox
 - `llm.{package,cmd,args,prompt}` — which CLI to run and how
@@ -337,6 +338,54 @@ Environment options (see the [reference](docs/OPTIONS.md)) include:
 - `seccomp.denyTerminalInjection` — block terminal input injection for the whole sandbox (default on)
 - `filesystem.{denyVcsMetadata,vcsMetadataDirs}` — lock version-control metadata read-only (default on)
 - `filesystem.stateDirs` — persistent directories owned by the sandbox, such as an LLM's config
+
+### `bwrap` options
+
+`bwrap.<label>` passes one `bwrap` option with any number of arguments.
+`option` defaults to the label, and a list is shorthand for `args`;
+arguments are shell syntax, like `args`. bwrap applies options in order (a
+mount hides earlier mounts below it), so each entry says what it comes
+`after` and `before`: other entries by label, or the launcher's stages
+(`@base`, `@clearenv`, `@seccomp`, `@args`, `@mounts`, `@state-dirs`,
+`@project`, `@vcs-deny`, `@chdir`, `@runtime`). By default an entry sits
+where `args` do, between `@args` and `@mounts`. Modifiers that apply to the
+next option (`--perms`, `--size`, `--overlay-src`) go in the entry's
+`prefix`, which is emitted immediately before it.
+
+```nix
+environments.my-env = _: {
+  imports = with config.profiles; [codex go];
+
+  bwrap = {
+    hostname = ["sandbox"]; # --hostname sandbox
+
+    # Hide the host's ~/.cache, then put one directory back.
+    cache = {
+      option = "tmpfs";
+      args = [''"$HOME/.cache"''];
+      prefix.perms = [["0700"]]; # --perms 0700 --tmpfs "$HOME/.cache"
+    };
+    go-cache = {
+      option = "bind";
+      args = [''"$HOME/.cache/go-build"'' ''"$HOME/.cache/go-build"''];
+      after = ["cache"];
+    };
+
+    # Inside the project directory, so it must follow the project bind.
+    dotenv = {
+      option = "ro-bind";
+      args = ["/dev/null" ''"$project_dir/.env"''];
+      after = ["@project"];
+      before = ["@vcs-deny"];
+    };
+  };
+};
+```
+
+Cycles and references to unknown entries or stages are evaluation errors.
+No option's argument count is built in, but evaluation warns when entries
+give the same option different numbers of arguments. See
+[the reference](docs/OPTIONS.md) for details.
 
 `.extend` applies extra modules to an existing environment and returns the
 result, e.g. to build a variant's script without defining a new environment:

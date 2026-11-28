@@ -5,6 +5,8 @@
     ...
   }: {
     checks = {
+      bwrap-entries = bubbllmwrapScope.callPackage ./checks/bwrap-entries.nix {};
+
       eval-sandbox = bubbllmwrapScope.callPackage ./checks/eval-sandbox.nix {
         inherit (config) bubbllmwrap;
       };

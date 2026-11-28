@@ -26,6 +26,10 @@
   stateDirs ? [],
   mounts ? [],
   envPassthrough ? [],
+  # `{ <gap> = [ { label; words; } … ]; }`, as from `order` in
+  # `nix/lib/bwrap-entries.nix`: bwrap options (shell words) to insert after
+  # each of the launcher's stages, or before the first (`start`).
+  bwrapEntries ? {},
   applySeccomp ? true,
   denyTerminalInjection ? true,
   preHook ? "",
@@ -48,6 +52,26 @@
   ];
 
   allArgs = args ++ envArgs;
+
+  bwrapLib = import ../../lib/bwrap-entries.nix {inherit lib;};
+
+  # One read-only array per gap, `__sandbox_bwrap_entries_<gap>` (dashes
+  # become underscores), which `__sandbox_bwrap_stage` appends after its
+  # stage.
+  bwrapEntryArray = gap: ''
+    declare -ar __sandbox_bwrap_entries_${lib.replaceStrings ["-"] ["_"] gap}=(
+    ${lib.concatMapStrings (entry: ''
+      # ${lib.replaceStrings ["\n" "\r"] [" " " "] entry.label}
+      ${entry.words}
+    '') (bwrapEntries.${gap} or [])})
+  '';
+
+  unknownGaps = lib.subtractLists bwrapLib.gaps (lib.attrNames bwrapEntries);
+
+  bwrapEntryArrays =
+    lib.throwIf (unknownGaps != [])
+    "makeSandbox: unknown gaps in `bwrapEntries`: ${toString unknownGaps}"
+    (lib.concatMapStrings bwrapEntryArray bwrapLib.gaps);
 
   path = lib.makeBinPath (packages ++ [s6 coreutils llmPackage]);
 
@@ -144,6 +168,9 @@
       '')
       stateDirs}
     declare -r __sandbox_state_dirs
+
+    # `bwrap` entries, by the launcher stage they follow.
+    ${bwrapEntryArrays}
   '';
 
   llmMaybeWrapped = (lib.optional applySeccomp (lib.getExe apply-seccomp)) ++ [llmCmd];

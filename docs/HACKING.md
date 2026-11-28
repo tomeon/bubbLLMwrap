@@ -44,7 +44,9 @@ $ nix fmt
 
 ## Tests
 
-NixOS VM tests live under [`nix/checks`](../nix/checks). They need KVM.
+Tests live under [`nix/checks`](../nix/checks). The NixOS VM test
+(`eval-sandbox`) needs KVM; `bwrap-entries` only evaluates Nix, and runs
+anywhere.
 
 Run the whole suite:
 
@@ -56,6 +58,7 @@ Or run a single check:
 
 ```
 $ nix build .#checks.x86_64-linux.eval-sandbox -L
+$ nix build .#checks.x86_64-linux.bwrap-entries -L
 ```
 
 See [`nix/checks/README.md`](../nix/checks/README.md) for what the tests cover.
@@ -67,6 +70,7 @@ See [`nix/checks/README.md`](../nix/checks/README.md) for what the tests cover.
 | `flake.nix`                          | flake-parts entrypoint; wires modules, partitions, and package outputs               |
 | `nix/modules/flake/`                 | flake-parts integration module exported as `flakeModules.bubbllmwrap`                |
 | `nix/lib/modules/`                   | the sandbox option schema (`options.nix`) and the `evalSandbox` plumbing             |
+| `nix/lib/bwrap-entries.nix`          | orders `bwrap.<label>` entries around the launcher's stages                          |
 | `nix/modules/bubbllmwrap/profiles/`  | built-in profiles (`llm/`, `language/`, `tooling/`)                                  |
 | `nix/modules/bubbllmwrap/canned.nix` | auto-discovers profiles and builds the `<llm>-<language>` environments               |
 | `nix/pkgs/`                          | the sandbox launcher, glider proxy, `apply-seccomp` wrapper, and supporting packages |

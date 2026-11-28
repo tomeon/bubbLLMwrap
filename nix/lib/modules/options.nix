@@ -7,6 +7,8 @@ moduleWithSystem ({self', ...} @ perSystem: {
   } @ toplevel: let
     inherit (lib) mkOption types;
 
+    bwrapLib = import ../bwrap-entries.nix {inherit lib;};
+
     extraTypes = lib.fix (final: let
       argModule = {
         options = {
@@ -138,10 +140,100 @@ moduleWithSystem ({self', ...} @ perSystem: {
           };
         };
       };
+
+      bwrapOption =
+        types.addCheck (types.strMatching bwrapLib.optionPattern) bwrapLib.isAllowedOption
+        // {
+          description = "bwrap option name, without leading dashes, other than help and version";
+        };
+
+      bwrapEntryModule = {name, ...}: {
+        options = {
+          enable = mkOption {
+            type = types.bool;
+            default = true;
+            example = false;
+            description = ''
+              Whether to pass this entry to {command}`bwrap`. Other entries
+              may still name a disabled entry in `after` or `before`; it then
+              doesn't constrain them.
+            '';
+          };
+
+          option = mkOption {
+            type = bwrapOption;
+            default = name;
+            defaultText = lib.literalMD "the attribute name";
+            example = "tmpfs";
+            description = ''
+              The {command}`bwrap` option, without the leading `--`.
+            '';
+          };
+
+          args = mkOption {
+            type = types.listOf arg;
+            default = [];
+            example = [''"$HOME/.cache"''];
+            description = ''
+              The option's arguments, any number of them, as shell syntax
+              like {option}`environments.<name>.args` (expanded on the host
+              when the sandbox starts, unless `quote = true`).
+            '';
+          };
+
+          prefix = mkOption {
+            type = types.attrsOf (types.listOf (types.listOf arg));
+            default = {};
+            example = lib.literalExpression ''
+              {
+                perms = [ [ "0700" ] ];
+                size = [ [ "67108864" ] ];
+              }
+            '';
+            description = ''
+              Options to emit immediately before this one, as
+              `<option> = [ [ <args> ] … ]`: each inner list is one
+              invocation of `--<option>`. Options are emitted in
+              attribute-name order, and each option's invocations in list
+              order.
+
+              This is for {command}`bwrap`'s modifiers, which apply to the
+              option right after them: `--perms`, `--size`, and
+              `--overlay-src`.
+            '';
+          };
+
+          after = mkOption {
+            type = types.listOf types.str;
+            default = bwrapLib.defaultAfter;
+            example = ["@project"];
+            description = ''
+              Labels of entries, or `@`-prefixed launcher stages, that this
+              entry must come after.
+            '';
+          };
+
+          before = mkOption {
+            type = types.listOf types.str;
+            default = bwrapLib.defaultBefore;
+            example = ["@vcs-deny"];
+            description = ''
+              Labels of entries, or `@`-prefixed launcher stages, that this
+              entry must come before.
+            '';
+          };
+        };
+      };
     in {
       args = types.listOf arg;
       env = types.attrsOf var;
       inherit mountArity shellValue;
+
+      # A list is shorthand for `{ args = <list>; }`.
+      bwrap = types.attrsOf (types.coercedTo
+        (types.listOf (types.either types.str types.attrs))
+        (args: {inherit args;})
+        (types.submodule bwrapEntryModule));
 
       # A plain string or path is shorthand for `{ source = <path>; }`.
       mounts = types.attrsOf (types.coercedTo
@@ -317,7 +409,103 @@ moduleWithSystem ({self', ...} @ perSystem: {
 
                   For mounts, use
                   {option}`environments.<name>.filesystem.mounts` instead: it
-                  quotes paths and lets each mount be switched off.
+                  checks paths and lets each mount be switched off. To switch
+                  options off one at a time, or to control where they go on
+                  the command line, use {option}`environments.<name>.bwrap`.
+                '';
+              };
+
+              bwrap = mkOption {
+                type = extraTypes.bwrap;
+                default = {};
+                example = lib.literalExpression ''
+                  {
+                    # `option` defaults to the label; a list is shorthand for `args`.
+                    hostname = [ "sandbox" ];
+                    unshare-net = [ ];
+
+                    # Hide the host's ~/.cache, then put one directory back.
+                    cache = {
+                      option = "tmpfs";
+                      args = [ '''"$HOME/.cache"''' ];
+                      prefix.perms = [ [ "0700" ] ];
+                    };
+                    go-cache = {
+                      option = "bind";
+                      args = [ '''"$HOME/.cache/go-build"''' '''"$HOME/.cache/go-build"''' ];
+                      after = [ "cache" ];
+                    };
+
+                    # Mask a file in the project: must follow the project bind.
+                    dotenv = {
+                      option = "ro-bind";
+                      args = [ "/dev/null" '''"$project_dir/.env"''' ];
+                      after = [ "@project" ];
+                      before = [ "@vcs-deny" ];
+                    };
+
+                    usr = {
+                      option = "tmp-overlay";
+                      args = [ "/usr" ];
+                      prefix.overlay-src = [ [ "/usr" ] [ "/opt/usr-extra" ] ];
+                    };
+                  }
+                '';
+                description = ''
+                  {command}`bwrap` options, by label. Each entry is one option
+                  (`option`, without the leading `--`) with any number of
+                  arguments (`args`), and can be switched off on its own with
+                  `enable`. No option's argument count is built in; when
+                  entries give the same option different numbers of
+                  arguments, evaluation warns. `help` and `version` are
+                  refused.
+
+                  A list is shorthand for `{ args = <list>; }`, and `option`
+                  defaults to the label, so `hostname = [ "sandbox" ];` passes
+                  `--hostname sandbox`.
+
+                  Arguments are shell syntax, like
+                  {option}`environments.<name>.args`; besides the host
+                  environment, `$project_dir` holds the project directory's
+                  absolute path.
+
+                  Modifiers that apply to the next option (`--perms`,
+                  `--size`, `--overlay-src`) go in the entry's `prefix`,
+                  which is emitted immediately before it.
+
+                  **Order.** bwrap applies options in order: a mount hides
+                  earlier mounts at or below its target, and a `--setenv`
+                  before `--clearenv` is lost. Entries are ordered
+                  by their `after` and `before` lists, which name other
+                  entries or one of the launcher's stages (in this order):
+
+                  - `@base`: namespaces, `/proc`, `/dev`, `/tmp`, and the
+                    read-only system files and `/nix/store`
+                  - `@clearenv`: `--clearenv`
+                  - `@seccomp`: the terminal-injection filter
+                  - `@args`: {option}`environments.<name>.envPassthrough`,
+                    {option}`environments.<name>.args`,
+                    {option}`environments.<name>.env`, and the proxy sockets
+                  - `@mounts`: {option}`environments.<name>.filesystem.mounts`
+                  - `@state-dirs`: {option}`environments.<name>.filesystem.stateDirs`
+                  - `@project`: the writable project bind
+                  - `@vcs-deny`: the read-only version-control metadata
+                    binds ({option}`environments.<name>.filesystem.denyVcsMetadata`)
+                  - `@chdir`: `--chdir` to the project, and `HOME`, `USER`,
+                    and `PATH`
+                  - `@runtime`: {command}`bwrap` arguments given on the
+                    command line
+
+                  `after` defaults to `[ "@args" ]` and `before` to
+                  `[ "@mounts" ]`, the position of
+                  {option}`environments.<name>.args`. To place an entry
+                  elsewhere, set both: for example, a mount inside the project
+                  directory needs `after = [ "@project" ]` (or it is hidden
+                  under the project bind) and
+                  `before = [ "@vcs-deny" ]`. Constraints that form a cycle,
+                  or that name an unknown entry or stage, are errors. Entries
+                  that are not ordered relative to each other are emitted in
+                  a fixed order, by label as far as the constraints allow.
                 '';
               };
 
@@ -431,6 +619,18 @@ moduleWithSystem ({self', ...} @ perSystem: {
                           }))
                         (lib.sort (a: b: a.target < b.target))
                       ];
+
+                      # `bwrap` entries, grouped by the launcher stage they
+                      # follow.
+                      bwrapEntries = let
+                        where = "environments.${config.name}.bwrap";
+                        ordered = bwrapLib.order {
+                          inherit where;
+                          entries = config.bwrap;
+                        };
+                      in
+                        lib.foldr lib.warn ordered.gaps
+                        (bwrapLib.mismatchWarnings where ordered.mismatches);
                     };
 
                   withProxy = pkgs.writers.writeBashBin (lib.getName withoutProxy) {} ''
@@ -758,7 +958,8 @@ moduleWithSystem ({self', ...} @ perSystem: {
                         Mounts are applied after
                         {option}`environments.<name>.args`, in order of
                         `target` as written, so a mount inside another's target
-                        comes after it.
+                        comes after it. For other orders, use
+                        {option}`environments.<name>.bwrap`.
 
                         The built-in profiles mount their ecosystems' caches
                         and configuration, including credential files their

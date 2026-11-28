@@ -107,11 +107,14 @@ while (("$#" > 0)); do
   shift
 done
 
-if [[ -n ${SANDBOX_DEBUG:-} ]]; then
-  set -x
-fi
+# The command line, stage by stage. After each stage come the `bwrap` entries
+# ordered after it (see `__sandbox_bwrap_stage`); stage names and order match
+# `nix/lib/bwrap-entries.nix`.
+declare -a __sandbox_bwrap_cmd=()
 
-bwrap \
+__sandbox_bwrap_stage start
+
+__sandbox_bwrap_stage base \
   --die-with-parent \
   --unshare-all \
   --proc /proc \
@@ -131,21 +134,29 @@ bwrap \
   --symlink "${SANDBOX_BIN_SH?}" /bin/sh \
   --ro-bind /nix/store /nix/store \
   --ro-bind /etc/passwd /etc/passwd \
-  --ro-bind /etc/group /etc/group \
-  --clearenv \
-  "${__sandbox_seccomp_args[@]}" \
-  "${__sandbox_bwrap_args[@]}" \
-  "${__sandbox_mount_args[@]}" \
-  "${__sandbox_state_args[@]}" \
-  --bind "$__sandbox_project_dir_real" "$__sandbox_project_dir" \
-  "${__sandbox_deny_args[@]}" \
+  --ro-bind /etc/group /etc/group
+
+__sandbox_bwrap_stage clearenv --clearenv
+__sandbox_bwrap_stage seccomp "${__sandbox_seccomp_args[@]}"
+__sandbox_bwrap_stage args "${__sandbox_bwrap_args[@]}"
+__sandbox_bwrap_stage mounts "${__sandbox_mount_args[@]}"
+__sandbox_bwrap_stage state-dirs "${__sandbox_state_args[@]}"
+__sandbox_bwrap_stage project --bind "$__sandbox_project_dir_real" "$__sandbox_project_dir"
+__sandbox_bwrap_stage vcs-deny "${__sandbox_deny_args[@]}"
+
+__sandbox_bwrap_stage chdir \
   --chdir "$__sandbox_project_dir" \
   --setenv HOME "$home" \
   --setenv USER "$__sandbox_user" \
-  --setenv PATH "${SANDBOX_PATH?}" \
-  "${__sandbox_bwrap_args_runtime[@]}" \
-  -- \
-  "$SANDBOX_ENTRYPOINT" "$@" || __sandbox_rc="$?"
+  --setenv PATH "${SANDBOX_PATH?}"
+
+__sandbox_bwrap_stage runtime "${__sandbox_bwrap_args_runtime[@]}"
+
+if [[ -n ${SANDBOX_DEBUG:-} ]]; then
+  set -x
+fi
+
+bwrap "${__sandbox_bwrap_cmd[@]}" -- "$SANDBOX_ENTRYPOINT" "$@" || __sandbox_rc="$?"
 
 __sandbox_rc="${__sandbox_rc:-0}"
 readonly __sandbox_rc

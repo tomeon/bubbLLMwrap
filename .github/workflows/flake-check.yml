@@ -44,6 +44,7 @@ jobs:
             echo "::warning::/dev/kvm is not available on this runner; skipping the NixOS VM test"
             nix flake check --impure --no-build --show-trace
             nix build --impure --print-build-logs --show-trace \
+              ".#checks.${ARCH}.bwrap-entries" \
               ".#checks.${ARCH}.options-docs" \
               ".#checks.${ARCH}.treefmt"
           fi

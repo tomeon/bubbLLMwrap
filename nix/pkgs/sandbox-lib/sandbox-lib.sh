@@ -461,3 +461,18 @@ __sandbox_add_state_dir_args() {
 }
 
 declare -fr __sandbox_add_state_dir_args
+
+# Appends a launcher stage's own bwrap arguments (all but the first argument)
+# to the global `__sandbox_bwrap_cmd`, followed by the `bwrap` entries ordered
+# after that stage (`__sandbox_bwrap_entries_<stage>`, from the generated vars
+# script; dashes in the stage name become underscores). The stage names match
+# `stages` in `nix/lib/bwrap-entries.nix`; `start` is the gap before the first.
+__sandbox_bwrap_stage() {
+  local -n __sandbox_entries="__sandbox_bwrap_entries_${1//-/_}"
+  shift
+
+  declare -ga __sandbox_bwrap_cmd
+  __sandbox_bwrap_cmd+=("$@" "${__sandbox_entries[@]}")
+}
+
+declare -fr __sandbox_bwrap_stage

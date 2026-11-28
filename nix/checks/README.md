@@ -1,8 +1,16 @@
-# NixOS Sandbox Tests
+# Sandbox Tests
 
-This directory contains NixOS VM tests for the bubblewrap sandbox.
+This directory contains a NixOS VM test for the bubblewrap sandbox, and
+evaluation-only tests for the ordering of `bwrap` entries.
 
-## Test file
+## Test files
+
+- `bwrap-entries.nix`: unit tests (`lib.runTests`) for
+  `nix/lib/bwrap-entries.nix`: default placement and label order, `after`
+  and `before` between entries and against the launcher's stages, `prefix`
+  rendering, disabled entries, argument-count mismatches, and the errors for
+  cycles, unknown references, reserved labels, and invalid option names. No
+  VM needed; wired up as `checks.<system>.bwrap-entries`.
 
 - `eval-sandbox.nix`: a NixOS VM test that exercises **every canned environment**
   (the `<llm>-<language>` cross-product). For each environment it swaps in a fake
@@ -14,6 +22,9 @@ This directory contains NixOS VM tests for the bubblewrap sandbox.
   - Proxy configuration (`http(s)_proxy` / `HTTP(S)_PROXY` are set)
   - Network filtering (an allowed host returns `200`; a blocked host returns `403`/`502`)
   - Lifecycle hooks (`pre`, `enter`, `exit`, `post` phases run)
+  - `bwrap` entries: list shorthand (`hostname`), a `--perms` prefix, an
+    entry ordered by `after` against label order, a mask placed after the
+    project bind (`@project`), and an overlay with an `--overlay-src` prefix
 
 The check is wired up in [`nix/checks.nix`](../checks.nix) as
 `checks.<system>.eval-sandbox`.
@@ -23,6 +34,9 @@ The check is wired up in [`nix/checks.nix`](../checks.nix) as
 ```bash
 # Run the sandbox test
 nix build .#checks.x86_64-linux.eval-sandbox -L
+
+# Run the bwrap entry ordering tests (no KVM needed)
+nix build .#checks.x86_64-linux.bwrap-entries -L
 
 # Or use nix flake check to run all checks
 nix flake check

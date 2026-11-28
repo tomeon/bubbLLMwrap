@@ -41,8 +41,10 @@ Key files:
   as `flakeModules.bubbllmwrap` (and `.default`). Adds the `perSystem.bubbllmwrap`
   option and maps each environment to a package output.
 - `nix/lib/modules/options.nix`: the sandbox option schema (`profiles`,
-  `environments.<name>.{packages,env,args,hooks,llm,proxy,seccomp,filesystem,extend,script,…}`).
+  `environments.<name>.{packages,env,args,bwrap,hooks,llm,proxy,seccomp,filesystem,extend,script,…}`).
   This is the source of truth for `docs/OPTIONS.md`.
+- `nix/lib/bwrap-entries.nix`: orders `bwrap.<label>` entries (a DAG sorted
+  with `lib.toposort`) around the launcher's stages, and renders them.
 - `nix/lib/modules/eval-args.nix`: assembles the module list and `specialArgs`
   (notably `modulesPath`) for evaluation.
 - `nix/pkgs/eval-sandbox/default.nix`: backs `lib.<system>.evalSandbox`, the
@@ -103,6 +105,16 @@ environment, import the same profiles.
   the shell expands them on the host unless `quote = true`, and the launcher
   then checks each expanded to one absolute path. Mounts are applied after
   `args`, ordered by target as written.
+- `bwrap.<label>` is the generic interface to `bwrap` options:
+  `{ enable; option; args; prefix; after; before; }`, with `option`
+  defaulting to the label and a list as shorthand for `args`. No option's
+  arity is built in (mismatched argument counts for the same option only
+  warn). Entries are ordered as a DAG (`nix/lib/bwrap-entries.nix`, on
+  `lib.toposort`) against each other and the launcher's `@<stage>` anchors,
+  defaulting to between `@args` and `@mounts`; `prefix` holds modifiers
+  (`--perms`, `--size`, `--overlay-src`) emitted immediately before the
+  option. The stage list there must match the `__sandbox_bwrap_stage` calls
+  in `nix/pkgs/sandbox/sandbox.sh`.
 - `envPassthrough` names host variables kept across `--clearenv`;
   `basic-tooling` passes `TERM`/`COLORTERM` and sets `LANG=C.UTF-8`.
 - `hooks.{pre,post}` run on the host before/after `bwrap`; `hooks.{enter,exit}`
@@ -144,9 +156,10 @@ nix flake show
 # Format the tree (treefmt: alejandra, prettier, shfmt, shellcheck)
 nix fmt
 
-# Run the VM tests
+# Run the checks (the VM test needs KVM)
 nix flake check
 nix build .#checks.x86_64-linux.eval-sandbox -L
+nix build .#checks.x86_64-linux.bwrap-entries -L
 ```
 
 ## Module options documentation

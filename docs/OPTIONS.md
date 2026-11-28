@@ -87,7 +87,9 @@ Additional arguments to pass to the bubblewrap
 
 For mounts, use
 ` environments.<name>.filesystem.mounts ` instead: it
-quotes paths and lets each mount be switched off\.
+checks paths and lets each mount be switched off\. To switch
+options off one at a time, or to control where they go on
+the command line, use ` environments.<name>.bwrap `\.
 
 
 
@@ -180,6 +182,427 @@ package
 ```nix
 pkgs.bubblewrap
 ```
+
+*Declared by:*
+ - [nix/lib/modules/options\.nix](../nix/lib/modules/options.nix)
+
+
+
+## environments\.\<name>\.bwrap
+
+
+
+` bwrap ` options, by label\. Each entry is one option
+(` option `, without the leading ` -- `) with any number of
+arguments (` args `), and can be switched off on its own with
+` enable `\. No option’s argument count is built in; when
+entries give the same option different numbers of
+arguments, evaluation warns\. ` help ` and ` version ` are
+refused\.
+
+A list is shorthand for ` { args = <list>; } `, and ` option `
+defaults to the label, so ` hostname = [ "sandbox" ]; ` passes
+` --hostname sandbox `\.
+
+Arguments are shell syntax, like
+` environments.<name>.args `; besides the host
+environment, ` $project_dir ` holds the project directory’s
+absolute path\.
+
+Modifiers that apply to the next option (` --perms `,
+` --size `, ` --overlay-src `) go in the entry’s ` prefix `,
+which is emitted immediately before it\.
+
+**Order\.** bwrap applies options in order: a mount hides
+earlier mounts at or below its target, and a ` --setenv `
+before ` --clearenv ` is lost\. Entries are ordered
+by their ` after ` and ` before ` lists, which name other
+entries or one of the launcher’s stages (in this order):
+
+ - ` @base `: namespaces, ` /proc `, ` /dev `, ` /tmp `, and the
+   read-only system files and ` /nix/store `
+ - ` @clearenv `: ` --clearenv `
+ - ` @seccomp `: the terminal-injection filter
+ - ` @args `: ` environments.<name>.envPassthrough `,
+   ` environments.<name>.args `,
+   ` environments.<name>.env `, and the proxy sockets
+ - ` @mounts `: ` environments.<name>.filesystem.mounts `
+ - ` @state-dirs `: ` environments.<name>.filesystem.stateDirs `
+ - ` @project `: the writable project bind
+ - ` @vcs-deny `: the read-only version-control metadata
+   binds (` environments.<name>.filesystem.denyVcsMetadata `)
+ - ` @chdir `: ` --chdir ` to the project, and ` HOME `, ` USER `,
+   and ` PATH `
+ - ` @runtime `: ` bwrap ` arguments given on the
+   command line
+
+` after ` defaults to ` [ "@args" ] ` and ` before ` to
+` [ "@mounts" ] `, the position of
+` environments.<name>.args `\. To place an entry
+elsewhere, set both: for example, a mount inside the project
+directory needs ` after = [ "@project" ] ` (or it is hidden
+under the project bind) and
+` before = [ "@vcs-deny" ] `\. Constraints that form a cycle,
+or that name an unknown entry or stage, are errors\. Entries
+that are not ordered relative to each other are emitted in
+a fixed order, by label as far as the constraints allow\.
+
+
+
+*Type:*
+attribute set of ((submodule) or (list of (string or (attribute set))) convertible to it)
+
+
+
+*Default:*
+
+```nix
+{ }
+```
+
+
+
+*Example:*
+
+````nix
+{
+  # `option` defaults to the label; a list is shorthand for `args`.
+  hostname = [ "sandbox" ];
+  unshare-net = [ ];
+
+  # Hide the host's ~/.cache, then put one directory back.
+  cache = {
+    option = "tmpfs";
+    args = [ ''"$HOME/.cache"'' ];
+    prefix.perms = [ [ "0700" ] ];
+  };
+  go-cache = {
+    option = "bind";
+    args = [ ''"$HOME/.cache/go-build"'' ''"$HOME/.cache/go-build"'' ];
+    after = [ "cache" ];
+  };
+
+  # Mask a file in the project: must follow the project bind.
+  dotenv = {
+    option = "ro-bind";
+    args = [ "/dev/null" ''"$project_dir/.env"'' ];
+    after = [ "@project" ];
+    before = [ "@vcs-deny" ];
+  };
+
+  usr = {
+    option = "tmp-overlay";
+    args = [ "/usr" ];
+    prefix.overlay-src = [ [ "/usr" ] [ "/opt/usr-extra" ] ];
+  };
+}
+
+````
+
+*Declared by:*
+ - [nix/lib/modules/options\.nix](../nix/lib/modules/options.nix)
+
+
+
+## environments\.\<name>\.bwrap\.\<name>\.enable
+
+
+
+Whether to pass this entry to ` bwrap `\. Other entries
+may still name a disabled entry in ` after ` or ` before `; it then
+doesn’t constrain them\.
+
+
+
+*Type:*
+boolean
+
+
+
+*Default:*
+
+```nix
+true
+```
+
+
+
+*Example:*
+
+```nix
+false
+```
+
+*Declared by:*
+ - [nix/lib/modules/options\.nix](../nix/lib/modules/options.nix)
+
+
+
+## environments\.\<name>\.bwrap\.\<name>\.after
+
+
+
+Labels of entries, or ` @ `-prefixed launcher stages, that this
+entry must come after\.
+
+
+
+*Type:*
+list of string
+
+
+
+*Default:*
+
+```nix
+[
+  "@args"
+]
+```
+
+
+
+*Example:*
+
+```nix
+[
+  "@project"
+]
+```
+
+*Declared by:*
+ - [nix/lib/modules/options\.nix](../nix/lib/modules/options.nix)
+
+
+
+## environments\.\<name>\.bwrap\.\<name>\.args
+
+
+
+The option’s arguments, any number of them, as shell syntax
+like ` environments.<name>.args ` (expanded on the host
+when the sandbox starts, unless ` quote = true `)\.
+
+
+
+*Type:*
+list of ((submodule) or string convertible to it)
+
+
+
+*Default:*
+
+```nix
+[ ]
+```
+
+
+
+*Example:*
+
+```nix
+[
+  "\"$HOME/.cache\""
+]
+```
+
+*Declared by:*
+ - [nix/lib/modules/options\.nix](../nix/lib/modules/options.nix)
+
+
+
+## environments\.\<name>\.bwrap\.\<name>\.args\.\*\.quote
+
+
+
+Whether to shell-quote the value\. When ` false ` (the default), the
+value is inserted into the launcher script as shell syntax, so
+` ~ ` and ` $VAR ` expand on the host when the sandbox starts; quote
+anything that may contain spaces\. Set it to ` true ` to pass the
+value literally\.
+
+
+
+*Type:*
+boolean
+
+
+
+*Default:*
+
+```nix
+false
+```
+
+*Declared by:*
+ - [nix/lib/modules/options\.nix](../nix/lib/modules/options.nix)
+
+
+
+## environments\.\<name>\.bwrap\.\<name>\.args\.\*\.value
+
+
+
+The value of the argument\.
+
+
+
+*Type:*
+string
+
+*Declared by:*
+ - [nix/lib/modules/options\.nix](../nix/lib/modules/options.nix)
+
+
+
+## environments\.\<name>\.bwrap\.\<name>\.before
+
+
+
+Labels of entries, or ` @ `-prefixed launcher stages, that this
+entry must come before\.
+
+
+
+*Type:*
+list of string
+
+
+
+*Default:*
+
+```nix
+[
+  "@mounts"
+]
+```
+
+
+
+*Example:*
+
+```nix
+[
+  "@vcs-deny"
+]
+```
+
+*Declared by:*
+ - [nix/lib/modules/options\.nix](../nix/lib/modules/options.nix)
+
+
+
+## environments\.\<name>\.bwrap\.\<name>\.option
+
+
+
+The ` bwrap ` option, without the leading ` -- `\.
+
+
+
+*Type:*
+bwrap option name, without leading dashes, other than help and version
+
+
+
+*Default:*
+the attribute name
+
+
+
+*Example:*
+
+```nix
+"tmpfs"
+```
+
+*Declared by:*
+ - [nix/lib/modules/options\.nix](../nix/lib/modules/options.nix)
+
+
+
+## environments\.\<name>\.bwrap\.\<name>\.prefix
+
+
+
+Options to emit immediately before this one, as
+` <option> = [ [ <args> ] … ] `: each inner list is one
+invocation of ` --<option> `\. Options are emitted in
+attribute-name order, and each option’s invocations in list
+order\.
+
+This is for ` bwrap `’s modifiers, which apply to the
+option right after them: ` --perms `, ` --size `, and
+` --overlay-src `\.
+
+
+
+*Type:*
+attribute set of list of list of ((submodule) or string convertible to it)
+
+
+
+*Default:*
+
+```nix
+{ }
+```
+
+
+
+*Example:*
+
+```nix
+{
+  perms = [ [ "0700" ] ];
+  size = [ [ "67108864" ] ];
+}
+
+```
+
+*Declared by:*
+ - [nix/lib/modules/options\.nix](../nix/lib/modules/options.nix)
+
+
+
+## environments\.\<name>\.bwrap\.\<name>\.prefix\.\<name>\.\*\.\*\.quote
+
+
+
+Whether to shell-quote the value\. When ` false ` (the default), the
+value is inserted into the launcher script as shell syntax, so
+` ~ ` and ` $VAR ` expand on the host when the sandbox starts; quote
+anything that may contain spaces\. Set it to ` true ` to pass the
+value literally\.
+
+
+
+*Type:*
+boolean
+
+
+
+*Default:*
+
+```nix
+false
+```
+
+*Declared by:*
+ - [nix/lib/modules/options\.nix](../nix/lib/modules/options.nix)
+
+
+
+## environments\.\<name>\.bwrap\.\<name>\.prefix\.\<name>\.\*\.\*\.value
+
+
+
+The value of the argument\.
+
+
+
+*Type:*
+string
 
 *Declared by:*
  - [nix/lib/modules/options\.nix](../nix/lib/modules/options.nix)
@@ -470,7 +893,8 @@ path; the launcher stops with an error otherwise\.
 Mounts are applied after
 ` environments.<name>.args `, in order of
 ` target ` as written, so a mount inside another’s target
-comes after it\.
+comes after it\. For other orders, use
+` environments.<name>.bwrap `\.
 
 The built-in profiles mount their ecosystems’ caches
 and configuration, including credential files their

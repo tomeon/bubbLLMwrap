@@ -81,6 +81,45 @@
         };
       };
 
+      bwrap = {
+        # A list is shorthand for `args`; `option` defaults to the label.
+        hostname = ["bubbllmwrap-test"];
+
+        # A modifier, emitted immediately before its option.
+        test-private-dir = {
+          option = "dir";
+          args = ["/srv/private"];
+          prefix.perms = [["0700"]];
+        };
+
+        # Ordered by `after`, against label order: without it, the tmpfs
+        # would come second and hide the bind.
+        test-a-inner = {
+          option = "ro-bind";
+          args = [''"/tmp/bubbllmwrap mount test/file"'' "/srv/layered/file"];
+          after = ["test-z-outer"];
+        };
+        test-z-outer = {
+          option = "tmpfs";
+          args = ["/srv/layered"];
+        };
+
+        # After the project bind, or the project would hide it. testScript
+        # creates the file in each project.
+        test-project-mask = {
+          option = "ro-bind";
+          args = ["/dev/null" ''"$project_dir/masked.txt"''];
+          after = ["@project"];
+          before = ["@vcs-deny"];
+        };
+
+        test-overlay = {
+          option = "tmp-overlay";
+          args = ["/srv/overlay"];
+          prefix.overlay-src = [[''"/tmp/bubbllmwrap mount test"'']];
+        };
+      };
+
       env = {
         TEST_VAR_SIMPLE = "simple-value";
         TEST_VAR_WITH_SPACE = {
@@ -178,6 +217,28 @@
 
               if ! touch /srv/scratch/probe 2>/dev/null; then
                 err "tmpfs mount is missing or not writable"
+              fi
+
+              if [[ "$(< /proc/sys/kernel/hostname)" != bubbllmwrap-test ]]; then
+                err "bwrap.hostname was not applied"
+              fi
+
+              if [[ "$(stat -c %a /srv/private 2>/dev/null)" != 700 ]]; then
+                err "bwrap.test-private-dir: /srv/private is missing or its mode is not 700"
+              fi
+
+              if [[ "$(cat /srv/layered/file 2>/dev/null)" != mounted ]]; then
+                err "bwrap.test-a-inner is missing: entries were not ordered by \`after'"
+              fi
+
+              if ! [[ -e ./masked.txt ]] || [[ -s ./masked.txt ]]; then
+                err "bwrap.test-project-mask did not mask ./masked.txt"
+              fi
+
+              if [[ "$(cat /srv/overlay/file 2>/dev/null)" != mounted ]]; then
+                err "bwrap.test-overlay: the overlay source is not visible"
+              elif ! echo written > /srv/overlay/new; then
+                err "bwrap.test-overlay: the overlay is not writable"
               fi
 
               if (cd /nope) &>/dev/null; then
@@ -298,6 +359,7 @@ in
       machine.succeed("mkdir -p '/tmp/bubbllmwrap mount test' && echo mounted > '/tmp/bubbllmwrap mount test/file'")
       machine.succeed("mkdir -p /tmp/test-project/.git/hooks")
       machine.succeed("echo 'test content' > /tmp/test-project/test.txt")
+      machine.succeed("echo secret > /tmp/test-project/masked.txt")
 
       # Test 1: Sandbox runs successfully
       ${lib.concatMapStringsSep "\n" (env: ''
@@ -307,7 +369,11 @@ in
       # Test 2: As an unprivileged user without a login session
       machine.succeed("runuser -u alice -- mkdir -p /home/alice/test-project/.git/hooks")
       machine.succeed("runuser -u alice -- sh -c 'echo test content > /home/alice/test-project/test.txt'")
+      machine.succeed("runuser -u alice -- sh -c 'echo secret > /home/alice/test-project/masked.txt'")
       machine.succeed("runuser -u alice -- env -C /home/alice/test-project TERM=bubbllmwrap-test ${firstScript}")
+
+      # The masking bind did not write through to the host
+      machine.succeed("grep -qx secret /tmp/test-project/masked.txt && grep -qx secret /home/alice/test-project/masked.txt")
 
       # Test 3: The CLI's exit status survives the exit hook, which still runs
       machine.succeed(

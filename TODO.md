@@ -87,7 +87,7 @@ subdirectory".
   with `.jj` locked most `jj` commands probably fail inside the sandbox (to
   verify; `--ignore-working-copy` may be the workaround). The option
   description now says so.
-- The `find` at `sandbox-lib.sh:245` walks the whole tree on every launch, with
+- The `find` at `sandbox-lib.sh:260` walks the whole tree on every launch, with
   no `-xdev` and no depth or exclude limits. That is slow on large trees
   (`node_modules`, `target/`), and it crosses into other mounted filesystems.
   Consider `-xdev` and an optional depth limit or exclude list; both trade
@@ -253,7 +253,13 @@ Done: the VM test (`nix/checks/eval-sandbox.nix`) now also checks that
 - the CLI's exit status survives the exit hook, which still runs;
 - a symlinked `.git` is refused;
 - an unprivileged user without a login session (so no `/run/user/<uid>`) can
-  start a sandbox.
+  start a sandbox;
+- `bwrap` entries: list shorthand, a `--perms` prefix, ordering by `after`
+  against label order, a mask placed after the project bind, and a
+  `--tmp-overlay` with an `--overlay-src` prefix.
+
+`nix/checks/bwrap-entries.nix` unit-tests the entry ordering itself
+(`lib.runTests`, no VM).
 
 Remaining cases:
 
@@ -273,10 +279,10 @@ Remaining cases:
 
 Done before merge: see [Completed](#completed). Remaining:
 
-- `llm.package` defaults to `pkgs.coreutils` (`options.nix:366`), so an
+- `llm.package` defaults to `pkgs.coreutils` (`options.nix:672`), so an
   environment without an LLM profile builds a script that runs `coreutils`.
   Make the option required, or fall back to an interactive shell.
-- `llm.prompt` is set with `config =` at normal priority (`options.nix:411`),
+- `llm.prompt` is set with `config =` at normal priority (`options.nix:717`),
   so a user's prompt is appended to the default instead of replacing it. If
   that isn't intended, set it with `default` instead.
 - The launcher derivations are built from bubbLLMwrap's own nixpkgs
@@ -284,12 +290,17 @@ Done before merge: see [Completed](#completed). Remaining:
   `pkgs`. So consumers' overlays don't reach `bash`, `s6`, `socat`, or
   `apply-seccomp`, and a closure can contain two nixpkgs instances. Consider
   building the launcher from the environment's `pkgs`.
-- `debug = true` (`flake.nix:28`) adds `debug` and `allSystems` outputs for
+- `debug = true` (`flake.nix:25`) adds `debug` and `allSystems` outputs for
   every consumer, and makes `nix flake check` warn about an unknown output
   `allSystems`.
-- `llm` keeps `freeformType = types.anything` (`options.nix:361`) so LLM
+- `llm` keeps `freeformType = types.anything` (`options.nix:667`) so LLM
   profiles can stash CLI-specific settings (`disallowedTools`). Typos under
   `llm.*` are therefore still accepted silently.
+- Decide whether `args`, `env`, `filesystem.mounts`, and
+  `filesystem.stateDirs` should become shorthand for `bwrap` entries, so that
+  there is one ordering mechanism. Today they are fixed launcher stages
+  (`@args`, `@mounts`, `@state-dirs`) that `bwrap` entries are ordered
+  around, and `filesystem.mounts` still sorts its own entries by target.
 
 ### [ ] 15. Dependency updates — **low**
 
@@ -397,9 +408,28 @@ switched off individually; mounts are applied in target order (as written).
 The profiles use it. `args`, `env`, and these paths stay shell syntax unless
 `quote = true`, by design. Also fixed: `claude-code.nix` used
 `lib.escapeRegex` to shell-escape `--disallowedTools`, which split rules
-containing spaces; it now uses `lib.escapeShellArg`. `filesystem.mounts` can
-grow more `bwrap` operations (`chmod`, `overlay`, `--perms`/`--size`
-modifiers) when needed.
+containing spaces; it now uses `lib.escapeShellArg`. Other `bwrap`
+operations and modifiers are available through `bwrap` entries (below).
+
+### [x] Generic `bwrap` options
+
+`environments.<name>.bwrap.<label>` passes any `bwrap` option:
+`{ enable; option; args; prefix; after; before; }`, with `option`
+defaulting to the label and a list as shorthand for `args`. No option's
+argument count is built in; evaluation warns when entries give the same
+option different numbers of arguments, and refuses `help` and `version`.
+
+Order is explicit: entries name the entries or launcher stages (`@base` …
+`@runtime`) they come `after` and `before`, and are sorted as a DAG with
+`lib.toposort`, as Home Manager's `lib.hm.dag` does
+(`nix/lib/bwrap-entries.nix`). Cycles and unknown references are errors.
+bwrap's modifiers (`--perms`, `--size`, `--overlay-src`) must come
+immediately before the option they modify, which a partial order can't
+express, so an entry carries them in `prefix`. The launcher assembles its
+command stage by stage (`__sandbox_bwrap_stage`), inserting each stage's
+entries after it. This also gives a way to mount inside the project
+directory: `filesystem.mounts` come before the project bind, which hides
+them; a `bwrap` entry can use `after = [ "@project" ]`.
 
 ### [x] Fixes from the CodeRabbit review of `70e3e18`
 
